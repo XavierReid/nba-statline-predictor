@@ -20,7 +20,10 @@ The sim needs a full player stat line for each player; today a fresh season load
 - Migration m3a1 applied to production (4 new tables, seal triggers). Snapshot 2 (2026-27, pulled 2026-11-19, 525 players, all named, unsealed); m3a2 adds player_bio.full_name.
 - Step 2 safety fix shipped (7aa69fd). 3a accepted 2026-11-19: snapshot 2 SEALED (known gaps: no weight for players 1642377 Jaylen Wells, 1642449 Tolu Smith). Backup deleted.
 
-## Step 3b approved (2026-11-27), NOT started
+## CURRENT: project audit (2026-11-27)
+Plan approved: `docs/audit/AUDIT_2026-11.md`. Read-only, report first. **Next: audit session 1** (docs, rules, memory, scratch). Step 3b is paused until the audit's fix batches land.
+
+## Step 3b approved (2026-11-27), NOT started (paused for audit)
 Design: `DESIGN_3B_PLAYABLE_2026_27.md`. Approved:
 1. Schedule = real NBA feed (`stats.nba.com/stats/scheduleleaguev2`, 1,200 games, 80/team) + 30 generated fill-in games (2/team, labeled, mid-Dec).
 2. Preseason baseline may read 2025-26 as input (production use only; no accuracy testing on it).

@@ -43,3 +43,15 @@ def test_season_run_fails_when_no_rosters():
     game, failed = _run(ss, ss.run_season_simulation, _sim("season"), {"_fetch_schedule": GAMES})
     game.assert_not_called()
     assert "no players loaded for 2026-27" in failed.call_args[0][2]
+
+
+def test_myleague_create_refuses_season_without_rosters():
+    import pytest
+    from app.services import myleague_engine as me
+    db = MagicMock()
+    with patch.object(me, "validate_season_schedule", return_value=SimpleNamespace(ok=True, failures=[])), \
+         patch.object(me, "_scheduled_team_ids", return_value={10, 20}), \
+         patch.object(me, "load_roster", side_effect=lambda db, t, s: [] if t == 20 else [{"id": 1}]):
+        with pytest.raises(me.MyLeagueError, match=r"no players loaded for 2026-27; teams without a roster: \[20\]"):
+            me.create_run(db, season="2026-27", seed=1, controlled_team_id=None)
+    db.add.assert_not_called()

@@ -45,7 +45,9 @@ from app.services.roster_at_date import (
     load_event_payloads,
     trade_overlay_at_date,
 )
-from app.services.season_simulator import _game_seed, _persist_game
+from app.services.season_simulator import (
+    _game_seed, _persist_game, no_roster_reason, teams_without_roster,
+)
 from app.services.sim_config import SimConfig
 
 
@@ -87,6 +89,15 @@ class TradeRejected(MyLeagueError):
 # Create + hydrate
 # ---------------------------------------------------------------------------
 
+def _scheduled_team_ids(db: Session, season: str) -> set:
+    start, end = season_bounds(season)
+    rows = db.execute(
+        select(Game.home_team_id, Game.away_team_id)
+        .where(Game.game_date >= start, Game.game_date <= end)
+    ).all()
+    return {t for row in rows for t in row}
+
+
 def create_run(
     db: Session,
     *,
@@ -108,6 +119,10 @@ def create_run(
             f"season {season!r} failed schedule integrity gate: "
             f"{'; '.join(integrity.failures)}"
         )
+    empty = teams_without_roster(_scheduled_team_ids(db, season),
+                                 lambda t: load_roster(db, t, season))
+    if empty:
+        raise MyLeagueError(no_roster_reason(season, empty))
 
     # M-5b calibrated default (2026-08-29 sweep 0.005/0.015/0.018/0.030
     # across 3 seeds × 2024-25):

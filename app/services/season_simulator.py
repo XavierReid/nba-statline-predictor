@@ -96,6 +96,17 @@ def _persist_game(
     db.commit()
 
 
+def teams_without_roster(team_ids, get_roster) -> list:
+    """Scheduled teams that load no players: the season's player data is missing. Runners
+    refuse to start on these instead of skipping games, which used to end in a "complete"
+    run with partial or zero games."""
+    return sorted({t for t in team_ids if not get_roster(t)})
+
+
+def no_roster_reason(season: str, team_ids: list) -> str:
+    return f"no players loaded for {season}; teams without a roster: {team_ids}"
+
+
 def run_season_simulation(simulation_id: int, config: Optional["SimConfig"] = None) -> None:
     """Background task: simulate all games and persist results.
 
@@ -141,13 +152,10 @@ def run_season_simulation(simulation_id: int, config: Optional["SimConfig"] = No
                 )
             return roster_cache[team_id]
 
-        # A team with no loaded players means the season's player data is missing; skipping
-        # games one by one used to end in a "complete" run with partial or zero games.
-        empty = sorted({t for g in schedule for t in (g.home_team_id, g.away_team_id)
-                        if not get_roster(t)})
+        empty = teams_without_roster(
+            (t for g in schedule for t in (g.home_team_id, g.away_team_id)), get_roster)
         if empty:
-            _mark_failed(db, sim, f"no players loaded for {sim.season}; "
-                                  f"teams without a roster: {empty}")
+            _mark_failed(db, sim, no_roster_reason(sim.season, empty))
             return
 
         completed = 0

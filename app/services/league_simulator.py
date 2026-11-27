@@ -228,7 +228,9 @@ from datetime import datetime  # noqa: E402
 from app.database import SessionLocal  # noqa: E402
 from app.models.simulation import SimulationRun  # noqa: E402
 from app.services.game_simulator import load_roster, simulate_game  # noqa: E402
-from app.services.season_simulator import _game_seed, _persist_game  # noqa: E402
+from app.services.season_simulator import (  # noqa: E402
+    _game_seed, _persist_game, no_roster_reason, teams_without_roster,
+)
 
 log = logging.getLogger(__name__)
 
@@ -317,13 +319,10 @@ def run_league_simulation(simulation_id: int, config: Optional["SimConfig"] = No
                 )
             return roster_cache[team_id]
 
-        # A team with no loaded players means the season's player data is missing; skipping
-        # games one by one used to end in a "complete" run with partial or zero games.
-        empty = sorted({t for g in schedule for t in (g.home_team_id, g.away_team_id)
-                        if not get_roster(t)})
+        empty = teams_without_roster(
+            (t for g in schedule for t in (g.home_team_id, g.away_team_id)), get_roster)
         if empty:
-            _mark_failed(db, sim, f"no players loaded for {sim.season}; "
-                                  f"teams without a roster: {empty}")
+            _mark_failed(db, sim, no_roster_reason(sim.season, empty))
             return
 
         completed = 0

@@ -25,3 +25,9 @@ def test_validate_flags_duplicate_missing_bio_and_feed_disagreement():
 def test_first_season_from_experience():
     assert r._first_season("2026-27", "R") == "2026-27"
     assert r._first_season("2026-27", "9") == "2017-18"
+
+
+def test_validate_flags_short_roster():
+    rosters = [_row(i, 10) for i in range(13)]
+    assert any("team 10 outside roster limits" in p for p in r.validate(rosters, []))
+    assert not any("team 10" in p for p in r.validate([_row(i, 10) for i in range(14)], []))

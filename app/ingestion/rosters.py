@@ -17,6 +17,7 @@ from datetime import date, datetime
 
 from nba_api.stats.endpoints import commonallplayers, commonteamroster
 from nba_api.stats.static import teams as static_teams
+from sqlalchemy import func
 from sqlalchemy.dialects.postgresql import insert
 
 from app.database import SessionLocal
@@ -24,7 +25,7 @@ from app.ingestion.nba_client import CUSTOM_HEADERS, _RATE_LIMIT_DELAY
 from app.models.roster_snapshot import DataFetch, PlayerBio, RosterAssignment, RosterSnapshot
 
 RAW_DIR = os.environ.get("RAW_DIR", "data/raw")
-MAX_STANDARD, MAX_TWO_WAY = 15, 3
+MIN_STANDARD, MAX_STANDARD, MAX_TWO_WAY = 14, 15, 3
 
 
 def _store(endpoint: str, payload) -> tuple:
@@ -44,6 +45,10 @@ def _height_in(h):
         return float(int(ft) * 12 + int(inch))
     except (AttributeError, ValueError):
         return None
+
+
+def _birth_date(s):
+    return datetime.strptime(s.title(), "%b %d, %Y").date() if s else None
 
 
 def _status(row) -> str:
@@ -79,8 +84,8 @@ def validate(rosters, index) -> list:
         per_team[r["TeamID"]][_status(r)] += 1
     problems += [f"player {p} on {len(t)} teams" for p, t in by_player.items() if len(t) > 1]
     for tid, c in per_team.items():
-        if c["standard"] > MAX_STANDARD or c["two_way"] > MAX_TWO_WAY:
-            problems.append(f"team {tid} over limits: {dict(c)}")
+        if not MIN_STANDARD <= c["standard"] <= MAX_STANDARD or c["two_way"] > MAX_TWO_WAY:
+            problems.append(f"team {tid} outside roster limits: {dict(c)}")
     for r in rosters:
         if not r.get("BIRTH_DATE") or not r.get("HEIGHT") or not r.get("WEIGHT"):
             problems.append(f"player {r['PLAYER_ID']} missing bio fields")
@@ -98,7 +103,6 @@ def _first_season(season: str, exp) -> str:
 
 
 def write(season: str, rosters, raw, index, seal: bool) -> int:
-    fetched_at = datetime.utcnow()
     db = SessionLocal()
     try:
         fetch_ids = []
@@ -120,14 +124,17 @@ def write(season: str, rosters, raw, index, seal: bool) -> int:
             db.add(RosterAssignment(snapshot_id=snap.id, player_id=r["PLAYER_ID"], team_id=r["TeamID"],
                                     status=_status(r), position=r.get("POSITION"), jersey=r.get("NUM")))
             bio = dict(
-                player_id=r["PLAYER_ID"], full_name=r.get("PLAYER"), birth_date=datetime.strptime(r["BIRTH_DATE"].title(), "%b %d, %Y").date()
-                if r.get("BIRTH_DATE") else None,
+                player_id=r["PLAYER_ID"], full_name=r.get("PLAYER"),
+                birth_date=_birth_date(r.get("BIRTH_DATE")),
                 height_in=_height_in(r.get("HEIGHT")),
                 weight_lb=int(r["WEIGHT"]) if r.get("WEIGHT") else None,
                 school=r.get("SCHOOL"), first_nba_season=_first_season(season, r.get("EXP") or 0),
                 source_fetch_id=fetch_ids[0])
-            db.execute(insert(PlayerBio).values(**bio).on_conflict_do_update(
-                index_elements=["player_id"], set_={k: v for k, v in bio.items() if k != "player_id"}))
+            stmt = insert(PlayerBio).values(**bio)
+            # A later pull missing a field (e.g. weight) must not erase a value we already have.
+            db.execute(stmt.on_conflict_do_update(index_elements=["player_id"], set_={
+                k: func.coalesce(stmt.excluded[k], getattr(PlayerBio, k))
+                for k in bio if k != "player_id"}))
         if seal:
             snap.sealed_at = datetime.utcnow()
         db.commit()

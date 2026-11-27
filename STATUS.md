@@ -1,6 +1,6 @@
 # STATUS — read this first (refreshed at the end of every session)
 
-**Last updated:** 2026-11-19 · **Branch:** main
+**Last updated:** 2026-11-27 · **Branch:** main
 
 ## The goal
 Make a brand-new season (2026-27) playable from day one, and keep old simulations reproducible.
@@ -19,6 +19,15 @@ The sim needs a full player stat line for each player; today a fresh season load
 ## Step 3a (2026-11-19)
 - Migration m3a1 applied to production (4 new tables, seal triggers). Snapshot 2 (2026-27, pulled 2026-11-19, 525 players, all named, unsealed); m3a2 adds player_bio.full_name.
 - Step 2 safety fix shipped (7aa69fd). 3a accepted 2026-11-19: snapshot 2 SEALED (known gaps: no weight for players 1642377 Jaylen Wells, 1642449 Tolu Smith). Backup deleted.
+
+## Step 3b approved (2026-11-27), NOT started
+Design: `DESIGN_3B_PLAYABLE_2026_27.md`. Approved:
+1. Schedule = real NBA feed (`stats.nba.com/stats/scheduleleaguev2`, 1,200 games, 80/team) + 30 generated fill-in games (2/team, labeled, mid-Dec).
+2. Preseason baseline may read 2025-26 as input (production use only; no accuracy testing on it).
+3. Rookie/no-history placeholder = replacement-level line (position avg of 8-15 MPG players last season), ~12 MPG, flagged.
+4. Minimal rating set in 3b = existing `seed_player_attributes` recipe on forecast lines, percentiles vs last season's qualified pool; labels/history in 3d.
+**Next step:** 3b-1 (tables + baseline generator, demo prints, no sim). Rehearse migration on scratch DB first.
+Note: the lock hook blocks ad-hoc SQL naming 2025-26; the generator must run as app code.
 
 ## Next (in order)
 1. Minutes models M1/M2 tried on dev seasons: no better than last-year's minutes (about -1% error, not significant), so the baseline stays. 14-16% of real minutes are played by players missing from the projected roster; M3 (rookie fill-in by draft bucket) built and tested on 3 dev seasons: roster coverage of real minutes 85% -> 95%, standings order slightly better (+0.02 to +0.07) but established players' scoring/minutes error gets worse (rookies take minutes). M3b (first-round picks only) also tested: standings +0.00 to +0.05 vs carry-forward (within noise), established players still slightly worse. Neither clears the bar; carry-forward stays the placeholder.
